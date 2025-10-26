@@ -1,0 +1,16 @@
+{
+  "name": "text-modifier-extension",
+  "version": "1.0.0",
+  "description": "Browser extension to process selected text with external server",
+  "scripts": {
+    "build": "tsc && cp manifest.json dist/ && cp -r assets dist/ 2>/dev/null || true",
+    "watch": "tsc --watch",
+    "clean": "rm -rf dist"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.0.268",
+    "@types/webextension-polyfill": "^0.12.4",
+    "typescript": "^5.0.0",
+    "webextension-polyfill": "^0.12.0"
+  }
+}

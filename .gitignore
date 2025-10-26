@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+
+# Logs
+*.log
+logs/
+
+# OS specific
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Package archives
+*.zip
+*.crx
+*.xpi
+
+# Environment variables
+.env
+.env.local
+
+# Temporary files
+*.tmp
+.cache/
