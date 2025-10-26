@@ -58,29 +58,68 @@ chrome.runtime.onMessage.addListener((request: MessageRequest, sender, sendRespo
 async function processTextWithServer(text: string, range: Range): Promise<void> {
   try {
     const serverUrl = await getServerUrl();
-    
-    const response = await fetch(serverUrl, {
+    const baseUrl = serverUrl.replace('/process', '');
+
+    // Start processing
+    const response = await fetch(`${baseUrl}/process`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({
-        text: text,
-        action: 'process'
-      } as ProcessRequest)
+      body: JSON.stringify({ text })
     });
-    
-    if (response.ok) {
-      const result: ProcessResponse = await response.json();
-      if (result.processedHtml) {
-        replaceSelectedTextWithHtml(range, result.processedHtml);
-      } else if (result.error) {
-        showError(`サーバーエラー: ${result.error}`);
-      }
-    } else {
+
+    if (!response.ok) {
       console.error('Server processing failed:', response.statusText);
       showError('サーバーでの処理に失敗しました');
+      return;
     }
+
+    const { jobId } = await response.json();
+
+    // Create a placeholder element to update progressively
+    const placeholder = document.createElement('span');
+    placeholder.style.cssText = 'display: inline; background: #fff3cd;';
+    placeholder.textContent = text;
+
+    range.deleteContents();
+    range.insertNode(placeholder);
+
+    // Poll for updates every second
+    const pollInterval = setInterval(async () => {
+      try {
+        const statusResponse = await fetch(`${baseUrl}/status/${jobId}`);
+
+        if (statusResponse.ok) {
+          const status = await statusResponse.json();
+
+          // Update the placeholder with processed HTML
+          if (status.processed) {
+            placeholder.innerHTML = status.processed;
+          }
+
+          // Stop polling when complete
+          if (status.completed) {
+            clearInterval(pollInterval);
+            // Remove yellow background
+            placeholder.style.background = 'transparent';
+
+            // Clear selection
+            window.getSelection()?.removeAllRanges();
+            selectedText = '';
+            selectedRange = null;
+          }
+        } else {
+          clearInterval(pollInterval);
+          showError('ステータスの取得に失敗しました');
+        }
+      } catch (error) {
+        clearInterval(pollInterval);
+        console.error('Polling error:', error);
+        showError('ポーリングエラーが発生しました');
+      }
+    }, 1000);
+
   } catch (error) {
     console.error('Network error:', error);
     showError('ネットワークエラーが発生しました');
