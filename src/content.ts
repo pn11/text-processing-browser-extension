@@ -18,6 +18,9 @@ interface MessageRequest {
 let selectedText: string = '';
 let selectedRange: Range | null = null;
 
+// Track active polling jobs
+const activePolls = new Map<string, { interval: number; placeholder: HTMLElement; stopButton: HTMLElement }>();
+
 document.addEventListener('mouseup', (e: MouseEvent) => {
   const selection = window.getSelection();
   if (selection && selection.toString().trim().length > 0) {
@@ -82,8 +85,45 @@ async function processTextWithServer(text: string, range: Range): Promise<void> 
     placeholder.style.cssText = 'display: inline; background: #fff3cd;';
     placeholder.textContent = text;
 
+    // Create STOP button with text preview
+    const stopButton = document.createElement('div');
+    const textPreview = text.length > 20 ? text.substring(0, 20) + '...' : text;
+    stopButton.innerHTML = `
+      <div style="display: flex; align-items: center; gap: 8px;">
+        <span style="flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${textPreview}</span>
+        <button style="background: #ff4444; color: white; border: none; padding: 4px 8px; border-radius: 3px; cursor: pointer; font-weight: bold;">⏹ STOP</button>
+      </div>
+    `;
+    stopButton.style.cssText = `
+      position: fixed;
+      top: ${20 + activePolls.size * 50}px;
+      right: 20px;
+      background: white;
+      border: 2px solid #ff4444;
+      padding: 8px 12px;
+      border-radius: 6px;
+      font-size: 13px;
+      z-index: 10000;
+      box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+      font-family: Arial, sans-serif;
+      min-width: 250px;
+      max-width: 350px;
+    `;
+
+    const stopBtn = stopButton.querySelector('button');
+    if (stopBtn) {
+      stopBtn.onmouseover = () => (stopBtn as HTMLElement).style.background = '#cc0000';
+      stopBtn.onmouseout = () => (stopBtn as HTMLElement).style.background = '#ff4444';
+      stopBtn.onclick = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        stopPolling(jobId);
+      };
+    }
+
     range.deleteContents();
     range.insertNode(placeholder);
+    document.body.appendChild(stopButton);
 
     // Poll for updates every second
     const pollInterval = setInterval(async () => {
@@ -100,29 +140,84 @@ async function processTextWithServer(text: string, range: Range): Promise<void> 
 
           // Stop polling when complete
           if (status.completed) {
-            clearInterval(pollInterval);
-            // Remove yellow background
-            placeholder.style.background = 'transparent';
-
-            // Clear selection
-            window.getSelection()?.removeAllRanges();
-            selectedText = '';
-            selectedRange = null;
+            cleanupPolling(jobId);
           }
         } else {
-          clearInterval(pollInterval);
+          cleanupPolling(jobId);
           showError('ステータスの取得に失敗しました');
         }
       } catch (error) {
-        clearInterval(pollInterval);
+        cleanupPolling(jobId);
         console.error('Polling error:', error);
         showError('ポーリングエラーが発生しました');
       }
     }, 1000);
 
+    // Track this polling job
+    activePolls.set(jobId, { interval: pollInterval as any, placeholder, stopButton });
+
   } catch (error) {
     console.error('Network error:', error);
     showError('ネットワークエラーが発生しました');
+  }
+}
+
+function repositionButtons(): void {
+  let index = 0;
+  for (const [jobId, poll] of activePolls.entries()) {
+    poll.stopButton.style.top = `${20 + index * 50}px`;
+    index++;
+  }
+}
+
+function stopPolling(jobId: string): void {
+  const poll = activePolls.get(jobId);
+  if (poll) {
+    clearInterval(poll.interval);
+
+    // Restore original text
+    poll.placeholder.style.background = '#ffcccc';
+    poll.placeholder.innerHTML = poll.placeholder.textContent || '';
+
+    // Remove stop button
+    if (poll.stopButton.parentNode) {
+      poll.stopButton.parentNode.removeChild(poll.stopButton);
+    }
+
+    // Clean up
+    activePolls.delete(jobId);
+
+    // Reposition remaining buttons
+    repositionButtons();
+
+    // Show message
+    showMessage('処理を停止しました', '#ff9800');
+  }
+}
+
+function cleanupPolling(jobId: string): void {
+  const poll = activePolls.get(jobId);
+  if (poll) {
+    clearInterval(poll.interval);
+
+    // Remove yellow background
+    poll.placeholder.style.background = 'transparent';
+
+    // Remove stop button
+    if (poll.stopButton.parentNode) {
+      poll.stopButton.parentNode.removeChild(poll.stopButton);
+    }
+
+    // Clean up
+    activePolls.delete(jobId);
+
+    // Reposition remaining buttons
+    repositionButtons();
+
+    // Clear selection
+    window.getSelection()?.removeAllRanges();
+    selectedText = '';
+    selectedRange = null;
   }
 }
 
@@ -160,12 +255,16 @@ function getServerUrl(): Promise<string> {
 }
 
 function showError(message: string): void {
-  const errorDiv = document.createElement('div');
-  errorDiv.style.cssText = `
+  showMessage(message, '#f44336');
+}
+
+function showMessage(message: string, backgroundColor: string): void {
+  const messageDiv = document.createElement('div');
+  messageDiv.style.cssText = `
     position: fixed;
     top: 20px;
     right: 20px;
-    background: #f44336;
+    background: ${backgroundColor};
     color: white;
     padding: 12px;
     border-radius: 4px;
@@ -174,13 +273,13 @@ function showError(message: string): void {
     font-size: 14px;
     box-shadow: 0 2px 4px rgba(0,0,0,0.2);
   `;
-  errorDiv.textContent = message;
-  
-  document.body.appendChild(errorDiv);
-  
+  messageDiv.textContent = message;
+
+  document.body.appendChild(messageDiv);
+
   setTimeout(() => {
-    if (errorDiv.parentNode) {
-      errorDiv.parentNode.removeChild(errorDiv);
+    if (messageDiv.parentNode) {
+      messageDiv.parentNode.removeChild(messageDiv);
     }
   }, 3000);
 }
