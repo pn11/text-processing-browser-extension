@@ -16,7 +16,8 @@ if (typeof chrome !== 'undefined' && chrome.contextMenus) {
     });
 
     chrome.storage.sync.set({
-      serverUrl: 'http://localhost:3000/process'
+      serverUrl: 'http://localhost:3000/process',
+      pollingInterval: 1000
     });
   });
 

@@ -61,6 +61,7 @@ chrome.runtime.onMessage.addListener((request: MessageRequest, sender, sendRespo
 async function processTextWithServer(text: string, range: Range): Promise<void> {
   try {
     const serverUrl = await getServerUrl();
+    const pollingInterval = await getPollingInterval();
     const baseUrl = serverUrl.replace('/process', '');
 
     // Start processing
@@ -125,7 +126,7 @@ async function processTextWithServer(text: string, range: Range): Promise<void> 
     range.insertNode(placeholder);
     document.body.appendChild(stopButton);
 
-    // Poll for updates every second
+    // Poll for updates
     const pollInterval = setInterval(async () => {
       try {
         const statusResponse = await fetch(`${baseUrl}/status/${jobId}`);
@@ -151,7 +152,7 @@ async function processTextWithServer(text: string, range: Range): Promise<void> 
         console.error('Polling error:', error);
         showError('ポーリングエラーが発生しました');
       }
-    }, 1000);
+    }, pollingInterval);
 
     // Track this polling job
     activePolls.set(jobId, { interval: pollInterval as any, placeholder, stopButton });
@@ -250,6 +251,14 @@ function getServerUrl(): Promise<string> {
   return new Promise((resolve) => {
     chrome.storage.sync.get(['serverUrl'], (result) => {
       resolve(result.serverUrl || 'http://localhost:3000/process');
+    });
+  });
+}
+
+function getPollingInterval(): Promise<number> {
+  return new Promise((resolve) => {
+    chrome.storage.sync.get(['pollingInterval'], (result) => {
+      resolve(result.pollingInterval || 1000);
     });
   });
 }

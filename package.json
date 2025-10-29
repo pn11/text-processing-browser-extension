@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "Browser extension to process selected text with external server",
   "scripts": {
-    "build": "tsc && cp manifest.json dist/ && cp -r assets dist/ 2>/dev/null || true",
+    "build": "tsc && cp manifest.json dist/ && cp options.html dist/ && cp -r assets dist/ 2>/dev/null || true",
     "watch": "tsc --watch",
     "clean": "rm -rf dist"
   },
